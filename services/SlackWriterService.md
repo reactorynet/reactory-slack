@@ -8,6 +8,8 @@ Set one of the following environment variables:
 - `SLACK_BOT_TOKEN` - Bot user OAuth token (recommended)
 - `SLACK_API_TOKEN` - User OAuth token
 
+A `SLACK_BOT_TOKEN` passed in the service props (for example by the writer macros, which pass the caller's bot token) takes precedence over the environment variables.
+
 ## Methods
 
 ### `writeMessage(channelId: string, message: string, threadTs?: string): Promise<boolean>`

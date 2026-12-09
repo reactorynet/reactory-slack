@@ -24,9 +24,12 @@ class SlackWriterService implements Reactory.Service.IReactoryService {
   private apiToken: string;
   private baseUrl: string = 'https://slack.com/api';
 
-  constructor(_: Reactory.Service.IReactoryServiceProps, context: Reactory.Server.IReactoryContext) {
+  constructor(props: Reactory.Service.IReactoryServiceProps, context: Reactory.Server.IReactoryContext) {
     this.context = context;
-    this.apiToken = process.env.SLACK_BOT_TOKEN ?? process.env.SLACK_API_TOKEN ?? '';
+    // A token passed in the service props (the writer macros pass the caller's
+    // resolved bot token) wins over the server-wide environment tokens.
+    const propsToken = typeof props?.SLACK_BOT_TOKEN === 'string' ? props.SLACK_BOT_TOKEN.trim() : '';
+    this.apiToken = propsToken || process.env.SLACK_BOT_TOKEN || process.env.SLACK_API_TOKEN || '';
     
     if (!this.apiToken) {
       this.context.warn('SlackWriterService: No Slack API token found. Set SLACK_BOT_TOKEN or SLACK_API_TOKEN environment variable.');
