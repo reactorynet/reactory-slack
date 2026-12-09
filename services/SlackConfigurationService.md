@@ -53,7 +53,7 @@ The service loads configuration from the following environment variables:
   - `timestamp`: Request timestamp from headers
   - `body`: Raw request body
   - `signature`: Slack signature from headers
-- **Returns**: `true` if signature is valid, `false` otherwise.
+- **Returns**: `true` if signature is valid, `false` otherwise. A timestamp that is not a whole number of seconds, or is more than five minutes from the current time, is rejected before the signature is checked, so a captured request cannot be replayed.
 
 ### `getTeamInfo(): Promise<any>`
 - **Description**: Gets workspace/team information from Slack.

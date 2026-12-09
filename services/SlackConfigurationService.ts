@@ -35,6 +35,9 @@ class SlackConfigurationService implements Reactory.Service.IReactoryService {
   private configuration: SlackConfiguration;
   private readonly baseUrl: string = 'https://slack.com/api';
 
+  /** Slack's recommended replay window for signed requests. */
+  static readonly WEBHOOK_MAX_AGE_SECONDS = 5 * 60;
+
   constructor(_: Reactory.Service.IReactoryServiceProps, context: Reactory.Server.IReactoryContext) {
     this.context = context;
     this.configuration = this.loadConfiguration();
@@ -210,17 +213,34 @@ class SlackConfigurationService implements Reactory.Service.IReactoryService {
    * @param body - Request body
    * @param signature - Slack signature from headers
    * @returns boolean
+   *
+   * Requests whose timestamp is not a whole number of seconds, or is more than
+   * five minutes from the current time, are rejected before the signature is
+   * checked, so a captured signed request cannot be replayed later.
    */
   validateWebhookSignature(timestamp: string, body: string, signature: string): boolean {
     const signingSecret = this.getSigningSecret();
     if (!signingSecret) {
-      if (this.context?.telemetry) {
-        this.context.telemetry.createCounter('slack.webhook.validation.failed', {
-          description: 'Failed webhook validations',
-          unit: 'validations'
-        }).add(1, { error: 'NO_SECRET' });
-      }
+      this.countWebhookValidationFailure('NO_SECRET');
       this.context.warn('SlackConfigurationService: No signing secret configured for webhook validation');
+      return false;
+    }
+
+    if (typeof timestamp !== 'string' || !/^\d+$/.test(timestamp)) {
+      this.countWebhookValidationFailure('INVALID_TIMESTAMP');
+      this.context.warn('SlackConfigurationService: Rejected webhook with a malformed timestamp');
+      return false;
+    }
+
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (Math.abs(nowSeconds - Number(timestamp)) > SlackConfigurationService.WEBHOOK_MAX_AGE_SECONDS) {
+      this.countWebhookValidationFailure('STALE_TIMESTAMP');
+      this.context.warn('SlackConfigurationService: Rejected webhook with a timestamp more than five minutes from now');
+      return false;
+    }
+
+    if (typeof signature !== 'string' || signature.length === 0) {
+      this.countWebhookValidationFailure('NO_SIGNATURE');
       return false;
     }
 
@@ -232,10 +252,10 @@ class SlackConfigurationService implements Reactory.Service.IReactoryService {
         .update(baseString, 'utf8')
         .digest('hex')}`;
 
-      const isValid = crypto.timingSafeEqual(
-        Buffer.from(expectedSignature, 'utf8'),
-        Buffer.from(signature, 'utf8')
-      );
+      const expected = Buffer.from(expectedSignature, 'utf8');
+      const received = Buffer.from(signature, 'utf8');
+      // timingSafeEqual throws on buffers of different lengths.
+      const isValid = expected.length === received.length && crypto.timingSafeEqual(expected, received);
 
       if (this.context?.telemetry) {
         this.context.telemetry.createCounter(
@@ -257,6 +277,15 @@ class SlackConfigurationService implements Reactory.Service.IReactoryService {
       }
       this.context.error(`SlackConfigurationService.validateWebhookSignature error: ${error.message}`, { error });
       return false;
+    }
+  }
+
+  private countWebhookValidationFailure(reason: string): void {
+    if (this.context?.telemetry) {
+      this.context.telemetry.createCounter('slack.webhook.validation.failed', {
+        description: 'Failed webhook validations',
+        unit: 'validations'
+      }).add(1, { error: reason });
     }
   }
 
