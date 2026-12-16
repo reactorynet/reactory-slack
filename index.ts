@@ -7,6 +7,7 @@ import slackModels from './models';
 import slackServices from './services';
 import slackMacros from './ai/macros';
 import Reactory from '@reactorynet/reactory-core';
+import env from './env';
 
 const ReactorySlackModule: Reactory.Server.IReactoryModule = {
   id: 'reactory-slack',
@@ -15,6 +16,7 @@ const ReactorySlackModule: Reactory.Server.IReactoryModule = {
   name: 'ReactorySlack',
   dependencies: [],
   priority: 0,
+  env,
   graphDefinitions: {
     Resolvers: slackResolvers,
     Types: [...slackTypes],
